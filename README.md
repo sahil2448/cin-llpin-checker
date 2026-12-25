@@ -34,6 +34,12 @@ An optional lookup initiated by the user for unique, format-valid identifiers on
 
 The results dashboard associates each response to its normalized identifier, shows a batch summary, and reports a visible error instead of silently dropping unmatched responses. Column headers open an apply/cancel sort dialog; on small screens a responsive sort sheet offers the same options above the result cards.
 
+### Import from documents and Google Drive
+
+The input panel can scan local `.xlsx`, `.xls`, `.csv`, `.tsv`, `.txt`, `.docx`, and text-based `.pdf` files for CIN/LLPIN-shaped values. Excel imports scan every worksheet; PDF import reads selectable text and does not perform OCR. Files are parsed in the browser and are not uploaded to this app. The same importer is used after selecting a file in Google Drive.
+
+Google Drive is optional and requires a Google Cloud project: enable the Google Drive API and Picker API, configure the OAuth consent screen and an OAuth web client ID, and set the app's allowed JavaScript origin. Set `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_CLIENT_ID` in the local environment or deployment build environment, then restart/rebuild the app. Restrict the API key to the app's origins and relevant APIs. The picker requests the limited `drive.file` scope after the user chooses Drive import; the access token is held only in memory. Google Sheets are exported as CSV (first sheet), Google Docs as plain text, and Google Slides as PDF. Uploaded Office files and PDFs are downloaded directly by the browser from Google and parsed locally. Without these optional settings, local upload and paste still work.
+
 - Live master-data reads are listed at **₹5 per successful call, excluding GST**. Failed calls are not charged. This prototype displays the sandbox cost (₹0) before lookup and asks for confirmation when more than five unique identifiers are on the page.
 - FileSure test keys are free but restricted to the sandbox allowlist. A `SANDBOX_ONLY` response means the identifier is outside that list, not that the entity does not exist.
 - This public prototype intentionally accepts **test keys only**. Live keys are rejected by the proxy: a public anonymous endpoint cannot reliably enforce the wallet owner's consent, and UI confirmation alone would be bypassable with a direct request. Live lookups need an authenticated and abuse-protected design before they can be enabled.

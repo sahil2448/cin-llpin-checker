@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { downloadResultsCsv } from "./lib/csv.js";
+import { extractIdentifiersFromFile } from "./lib/document-import.js";
+import { loadGoogleDriveTools, pickGoogleDriveFile } from "./lib/google-drive.js";
 import { parseLines, type ParseResult } from "./lib/parser.js";
 import {
   associateVerificationResults,
@@ -15,6 +17,8 @@ import "./App.css";
 const MAX_INPUT_CHARACTERS = 250_000;
 const PAGE_SIZE = 20;
 const LARGE_BATCH_SIZE = 5;
+const GOOGLE_API_KEY = import.meta.env.VITE_GOOGLE_API_KEY?.trim() ?? "";
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? "";
 
 type Mode = "format" | "record";
 type Filter = "all" | "invalid" | "warnings" | "duplicates";
@@ -663,6 +667,33 @@ function App() {
   const [verificationBusy, setVerificationBusy] = useState(false);
   const [confirmLargeBatch, setConfirmLargeBatch] = useState(false);
   const [inputMessage, setInputMessage] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
+  const [importError, setImportError] = useState("");
+  const [driveReady, setDriveReady] = useState(false);
+  const [driveError, setDriveError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!GOOGLE_API_KEY || !GOOGLE_CLIENT_ID) return;
+    let active = true;
+    void loadGoogleDriveTools()
+      .then(() => {
+        if (active) setDriveReady(true);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setDriveError(
+            error instanceof Error
+              ? error.message
+              : "Google Drive tools could not be loaded.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (mode !== "record") return;
@@ -796,6 +827,58 @@ function App() {
     setVerifications(new Map());
     setVerificationError("");
     setInputMessage("");
+    setImportMessage("");
+    setImportError("");
+  }
+
+  async function useImportedFile(file: File) {
+    setImportBusy(true);
+    setImportError("");
+    setImportMessage("");
+    try {
+      const identifiers = await extractIdentifiersFromFile(file);
+      handleInputChange(identifiers);
+      setImportMessage(`Imported identifiers from ${file.name}. Check format to review them.`);
+    } catch (error) {
+      setImportError(
+        error instanceof Error
+          ? error.message
+          : "The selected file could not be read.",
+      );
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  function handleLocalFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void useImportedFile(file);
+  }
+
+  async function importFromGoogleDrive() {
+    if (!GOOGLE_API_KEY || !GOOGLE_CLIENT_ID || !driveReady || importBusy) return;
+    setImportBusy(true);
+    setImportError("");
+    setImportMessage("");
+    try {
+      const file = await pickGoogleDriveFile(GOOGLE_API_KEY, GOOGLE_CLIENT_ID);
+      if (file) {
+        const identifiers = await extractIdentifiersFromFile(file);
+        handleInputChange(identifiers);
+        setImportMessage(
+          `Imported identifiers from Google Drive file ${file.name}. Check format to review them.`,
+        );
+      }
+    } catch (error) {
+      setImportError(
+        error instanceof Error
+          ? error.message
+          : "The selected Google Drive file could not be imported.",
+      );
+    } finally {
+      setImportBusy(false);
+    }
   }
 
   function validateInput() {
@@ -945,7 +1028,7 @@ function App() {
           <div className="section-heading">
             <div>
               <span className="step-label">01 · INPUT</span>
-              <h2 id="input-heading">Paste identifiers</h2>
+              <h2 id="input-heading">Paste or import identifiers</h2>
             </div>
             <div className="input-actions">
               <button
@@ -964,6 +1047,64 @@ function App() {
                 Clear
               </button>
             </div>
+          </div>
+
+          <div className="document-import">
+            <div className="document-import-actions">
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importBusy}
+              >
+                Upload a document
+              </button>
+              <input
+                ref={fileInputRef}
+                className="visually-hidden"
+                type="file"
+                accept=".xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf"
+                onChange={handleLocalFileChange}
+                aria-label="Upload Excel, CSV, text, DOCX or PDF document"
+              />
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => void importFromGoogleDrive()}
+                disabled={
+                  importBusy || !GOOGLE_API_KEY || !GOOGLE_CLIENT_ID || !driveReady
+                }
+                title={
+                  !GOOGLE_API_KEY || !GOOGLE_CLIENT_ID
+                    ? "Google Drive import needs API key and OAuth client ID setup; see README."
+                    : driveError || undefined
+                }
+              >
+                {importBusy
+                  ? "Importing…"
+                  : driveReady
+                    ? "Choose from Google Drive"
+                    : "Google Drive"}
+              </button>
+            </div>
+            <p className="document-import-note">
+              Excel, CSV/TSV, TXT, DOCX and text-based PDF (no OCR). Files are
+              read in your browser and are not uploaded here.
+            </p>
+            {!GOOGLE_API_KEY || !GOOGLE_CLIENT_ID ? (
+              <p className="document-import-note">
+                Google Drive needs <code>VITE_GOOGLE_API_KEY</code> and
+                <code> VITE_GOOGLE_CLIENT_ID</code> configured; see README.
+              </p>
+            ) : driveError ? (
+              <p className="inline-error" role="alert">{driveError}</p>
+            ) : null}
+            {importMessage ? (
+              <p className="document-import-success" role="status">{importMessage}</p>
+            ) : null}
+            {importError ? (
+              <p className="inline-error" role="alert">{importError}</p>
+            ) : null}
           </div>
 
           <label className="visually-hidden" htmlFor="identifier-input">

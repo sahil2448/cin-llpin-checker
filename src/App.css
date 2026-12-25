@@ -182,6 +182,43 @@
   color: var(--navy);
 }
 
+.document-import {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 16px;
+}
+
+.document-import-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.document-import-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+
+.document-import-note,
+.document-import-success {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.document-import-note code {
+  color: var(--purple-dark);
+  font-size: 10px;
+}
+
+.document-import-success {
+  color: #216a3b;
+  font-weight: 600;
+}
+
 #identifier-input {
   background: #fff;
   border: 1px solid var(--border-input);
@@ -1269,6 +1306,11 @@
   .input-actions .text-button {
     font-size: 12px;
     padding: 0 8px;
+  }
+
+  .document-import-actions .button {
+    flex: 1 1 145px;
+    padding: 0 10px;
   }
 
   .input-footer {
