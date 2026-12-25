@@ -1197,7 +1197,14 @@ function App() {
                     </p>
                   )
                 ) : (
-                  <p className="config-note">
+                  <p
+                    className={`config-note ${configError ? "" : "config-note-loading"}`}
+                    role={configError ? "alert" : "status"}
+                    aria-live={configError ? "assertive" : "polite"}
+                  >
+                    {!configError ? (
+                      <span className="configuration-spinner" aria-hidden="true" />
+                    ) : null}
                     {configError || "Checking server configuration…"}
                   </p>
                 )}

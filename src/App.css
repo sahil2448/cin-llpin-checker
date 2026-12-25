@@ -348,6 +348,28 @@
   padding: 10px 12px;
 }
 
+.config-note-loading {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.configuration-spinner {
+  animation: configuration-spinner-rotate 700ms linear infinite;
+  border: 2px solid var(--purple-dark);
+  border-right-color: transparent;
+  border-radius: 50%;
+  flex: 0 0 14px;
+  height: 14px;
+  width: 14px;
+}
+
+@keyframes configuration-spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .record-action {
   align-items: center;
   background: var(--surface-muted);
