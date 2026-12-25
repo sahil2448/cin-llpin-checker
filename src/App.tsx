@@ -34,6 +34,10 @@ const EXAMPLE_INPUT = [
   "U74999HR2015FTC056386",
   "U74999HR2015FTC05638O",
   "AAB-8737",
+  "L17110XX1973PLC019786",
+  "L17110MH2099PLC019786",
+  "L17110MH1973PLCO19786",
+  "AAA-1234",
 ].join("\n");
 
 const FILTER_LABELS: Record<Filter, string> = {
@@ -118,10 +122,26 @@ function providerYear(date: string | undefined): number | undefined {
 }
 
 function companyName(
+  row: ParseResult,
   verification: VerificationResult | undefined,
 ): string {
-  return verification?.record?.name
-    ?? (verification ? "Name not returned" : "Name not looked up");
+  if (verification?.record?.name) return verification.record.name;
+  if (!row.isValid || (row.kind !== "CIN" && row.kind !== "LLPIN")) {
+    return "Name unavailable for this identifier";
+  }
+  if (!verification) return "Run FileSure check for name";
+  switch (verification.status) {
+    case "sandbox_only":
+      return "Name unavailable in test sandbox";
+    case "no_record":
+      return "No FileSure name returned";
+    case "unavailable":
+      return "Name lookup unavailable";
+    case "invalid_input":
+      return "Not sent to FileSure";
+    default:
+      return "FileSure returned no name";
+  }
 }
 
 function stateValue(
@@ -396,7 +416,7 @@ function CompanyIdentityCell({
 }) {
   return (
     <div className="company-identity">
-      <strong>{companyName(verification)}</strong>
+      <strong>{companyName(row, verification)}</strong>
       <code className="identifier-value">{row.normalized}</code>
       <span>{row.kind === "UNKNOWN" || row.kind === "OTHER" ? "Identifier" : row.kind} · Line {row.lineNumber}</span>
     </div>
@@ -607,7 +627,7 @@ function ResultCard({
           {row.isValid ? "Format valid" : "Format invalid"}
         </span>
       </div>
-      <strong className="mobile-company-name">{companyName(verification)}</strong>
+      <strong className="mobile-company-name">{companyName(row, verification)}</strong>
       <code className="identifier-value">{row.normalized}</code>
       <RecordFacts row={row} verification={verification} />
       <IdentifierDetails row={row} />
