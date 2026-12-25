@@ -1,1 +1,84 @@
-# cin-llpin-checker
+# CIN & LLPIN Checker
+
+An independent prototype for checking Indian CIN and LLPIN formats in batches. Format validation runs locally in the browser. An optional, deliberate FileSure lookup can check whether its master-data service returns a record.
+
+This is not the official FileSure website. A format-valid identifier is not proof that an entity legally exists, is active, or has current MCA data.
+
+## CIN and LLPIN format assumptions
+
+- A CIN is 21 characters: listed/unlisted marker (`L`/`U`), five-digit industry code, two-character ROC code, four-digit incorporation year, three-character company type, and six-digit registration number.
+- The parser checks the year against a lower bound of 1850 and the current year. It flags unknown ROC/type codes, malformed numeric fields, and an all-zero registration number. It does not verify an identifier against MCA.
+- An LLPIN is three letters and four digits, with or without a hyphen. The parser normalizes it to `AAA-1234`. State, year and listing status are not encoded in an LLPIN.
+- Input normalization handles case, wrapping quotes, trailing commas, invisible formatting characters and common Unicode dash variants. It reports internal CIN separators as errors and never silently applies suggested character corrections.
+- Blank lines are ignored while source line numbers are preserved. Repeated identifiers are marked as duplicates.
+
+### Recognized codes
+
+The CIN parser currently recognizes these ROC/state codes:
+
+`AN AP AR AS BR CH CT DD DL DN GA GJ HP HR JH JK KA KL LD LH MH ML MN MP MR ME MZ NL OD OR PB PN PY RJ SK TG TS TN TZ TR UP UW UR UT WB DC WR`
+
+`MR`, `ME`, `UW`, `DC` and `WR` map to a state and a separate ROC office: Mumbai-II, Nagpur, Noida, Delhi-II and Kolkata-II respectively. Other split-office mappings currently included are `PN` (Pune) and `TZ` (Coimbatore). `OR`/`OD`, `TG`/`TS`, and `UR`/`UT` are recognized aliases.
+
+Recognized company type codes are `PTC`, `PLC`, `OPC`, `NPL`, `FTC`, `FLC`, `GOI`, `SGC`, `GAP`, `GAT`, `ULL` and `ULT`. Some interpretations in secondary sources are disputed; the parser labels the descriptions for `FLC`, `GAP` and `GAT` as disputed. These descriptions are practical format hints, not legal determinations.
+
+## Verification layers
+
+### Layer 1: Format validation
+
+Local TypeScript parser; free, immediate and offline. It decodes the format and reports errors, positions, suggestions, warnings, duplicates and line numbers. It does not contact FileSure or the MCA.
+
+### Layer 2: FileSure master-data lookup
+
+An optional lookup initiated by the user for unique, format-valid identifiers on the current results page. The browser calls the same-origin `/api/verify` endpoint; the Vercel Function and local Vite middleware share the same handler. Only server-side code reads `FILESURE_TEST_API_KEY` and calls the documented `GET /v1/companies/{identifier}` endpoint with `x-api-key`. It sends the documented `idType` (`cin` or `llpin`) and returns only documented master-data fields: record name, provider status, incorporation date, company class, registered address/state when supplied, and provider update time when supplied.
+
+The results dashboard associates each response to its normalized identifier, shows a batch summary, and reports a visible error instead of silently dropping unmatched responses. Column headers open an apply/cancel sort dialog; on small screens a responsive sort sheet offers the same options above the result cards.
+
+- Live master-data reads are listed at **₹5 per successful call, excluding GST**. Failed calls are not charged. This prototype displays the sandbox cost (₹0) before lookup and asks for confirmation when more than five unique identifiers are on the page.
+- FileSure test keys are free but restricted to the sandbox allowlist. A `SANDBOX_ONLY` response means the identifier is outside that list, not that the entity does not exist.
+- This public prototype intentionally accepts **test keys only**. Live keys are rejected by the proxy: a public anonymous endpoint cannot reliably enforce the wallet owner's consent, and UI confirmation alone would be bypassable with a direct request. Live lookups need an authenticated and abuse-protected design before they can be enabled.
+- FileSure’s regular master-data response is its periodically refreshed copy; this application does not call the separate paid MCA refresh endpoint.
+- LLPIN format does not encode state, incorporation year or listing status. The app fills name, state, incorporation year and class only from a returned FileSure record; it never derives those facts from the LLPIN itself. Without a returned provider field, the dashboard explicitly says it is not encoded or unavailable.
+- For LLP state, a returned registered-address state is preferred. If FileSure supplies no address but its `rocName` explicitly names a state/UT, the dashboard labels that as **ROC jurisdiction**, not as a verified registered-address state.
+- Free data alternative: use the official [MCA Master Data lookup](https://www.mca.gov.in/content/mca/global/en/mca/master-data/MDS.html) manually by LLPIN and check the portal's current access requirements. I did not find a verified, unrestricted free live API for arbitrary LLPINs. FileSure's free test tier returns registry-backed data only for its sandbox allowlist (the API docs show sample LLPINs); its live master-data calls are ₹5 each. For authoritative decisions, check MCA directly and note the result date.
+- A provider 404 is displayed as “No record returned by FileSure,” not as proof of legal non-existence. Authentication, balance, rate-limit, network and provider errors remain distinct from positive record results.
+- The proxy does not fetch directors, charges, financials, filings, documents or other out-of-scope information.
+- API responses are not used in automated tests. Tests supply mocked responses only.
+
+Use a test key for development. Put it in `.env.local` as `FILESURE_TEST_API_KEY`; never use a `VITE_`-prefixed name. For Vercel, configure a FileSure test key as the server-side `FILESURE_TEST_API_KEY` project environment variable. Do not commit `.env` files or share keys in chat. The repository’s `.gitignore` excludes environment files and the supplied local test-key text file.
+
+## Local development
+
+Requirements: Node.js 20.19+ and npm.
+
+```sh
+npm install
+npm test
+npm run build
+npm run dev
+```
+
+`npm run dev` serves both the front end and a local `/api/verify` middleware, so no Vercel CLI is needed for local testing. The middleware reads `FILESURE_TEST_API_KEY` from `.env` or `.env.local` on the server and never exposes its value to the browser. Without a configured test key, Layer 1 continues to work and the record lookup stays unavailable with a clear explanation.
+
+## Deploy
+
+1. Push this repository to a public GitHub repository.
+2. Import it into Vercel using the Vite preset.
+3. Keep the default build command (`npm run build`) and output directory (`dist`).
+4. Add a FileSure **test key** as `FILESURE_TEST_API_KEY` in Vercel project settings. The public proxy rejects live keys.
+5. Deploy and test Layer 1 first. Only claim live record verification after a successful, authorized test-key request.
+
+## Tests
+
+```sh
+npm test
+npm run build
+```
+
+The suite includes the supplied parser cases, a regression for Unicode-separator duplicate detection, batch stress coverage, CSV formula-injection protection, API route validation, and mocked FileSure response handling. No paid live API request is used by the test suite.
+
+## Data and design references
+
+FileSure data is sourced from MCA and other sources described by FileSure. Its service terms state that records are provided as-is and may be incomplete, inaccurate or delayed. Verify important legal or business decisions against authoritative sources. Local screenshots and computed-style references are kept under `references/` and excluded from version control; personal/account details from those images are not copied into the app.
+
+Before submission, add complete, unedited AI conversation exports to `ai-chats/` and record a short walkthrough video (10 minutes or less) covering the app, design, code, and an AI mistake you caught and corrected.
