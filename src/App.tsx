@@ -21,7 +21,7 @@ const GOOGLE_API_KEY = import.meta.env.VITE_GOOGLE_API_KEY?.trim() ?? "";
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? "";
 
 type Mode = "format" | "record";
-type Filter = "all" | "invalid" | "warnings" | "duplicates";
+type Filter = "all" | "valid" | "invalid" | "warnings" | "duplicates";
 type SortColumn =
   | "name"
   | "identifier"
@@ -46,6 +46,7 @@ const EXAMPLE_INPUT = [
 
 const FILTER_LABELS: Record<Filter, string> = {
   all: "All",
+  valid: "Valid",
   invalid: "Invalid",
   warnings: "Warnings",
   duplicates: "Duplicates",
@@ -737,6 +738,8 @@ function App() {
 
   const filteredRows = useMemo(() => {
     switch (filter) {
+      case "valid":
+        return rows.filter((row) => row.isValid);
       case "invalid":
         return rows.filter((row) => !row.isValid);
       case "warnings":
@@ -1276,22 +1279,51 @@ function App() {
               </div>
             ) : (
               <>
-                <div className="summary-grid" aria-label="Validation summary">
-                  <div className="summary-card">
+                <div
+                  className="summary-grid"
+                  role="group"
+                  aria-label="Filter table by validation summary"
+                >
+                  <button
+                    className={`summary-card ${filter === "all" ? "summary-card-selected" : ""}`}
+                    type="button"
+                    aria-pressed={filter === "all"}
+                    onClick={() => applyFilter("all")}
+                  >
                     <span>Identifiers</span><strong>{rows.length}</strong>
-                  </div>
-                  <div className="summary-card summary-valid">
+                  </button>
+                  <button
+                    className={`summary-card summary-valid ${filter === "valid" ? "summary-card-selected" : ""}`}
+                    type="button"
+                    aria-pressed={filter === "valid"}
+                    onClick={() => applyFilter("valid")}
+                  >
                     <span>Format valid</span><strong>{validCount}</strong>
-                  </div>
-                  <div className="summary-card summary-invalid">
+                  </button>
+                  <button
+                    className={`summary-card summary-invalid ${filter === "invalid" ? "summary-card-selected" : ""}`}
+                    type="button"
+                    aria-pressed={filter === "invalid"}
+                    onClick={() => applyFilter("invalid")}
+                  >
                     <span>Format invalid</span><strong>{invalidCount}</strong>
-                  </div>
-                  <div className="summary-card">
+                  </button>
+                  <button
+                    className={`summary-card ${filter === "warnings" ? "summary-card-selected" : ""}`}
+                    type="button"
+                    aria-pressed={filter === "warnings"}
+                    onClick={() => applyFilter("warnings")}
+                  >
                     <span>With warnings</span><strong>{warningCount}</strong>
-                  </div>
-                  <div className="summary-card">
+                  </button>
+                  <button
+                    className={`summary-card ${filter === "duplicates" ? "summary-card-selected" : ""}`}
+                    type="button"
+                    aria-pressed={filter === "duplicates"}
+                    onClick={() => applyFilter("duplicates")}
+                  >
                     <span>Duplicates</span><strong>{duplicateCount}</strong>
-                  </div>
+                  </button>
                 </div>
 
                 <div className="result-toolbar">
