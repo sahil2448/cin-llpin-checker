@@ -791,6 +791,64 @@
   color: #805211 !important;
 }
 
+.issue-panel {
+  max-width: 280px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.visible-corrections {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.issue-correction {
+  align-items: flex-start;
+  background: #fff9ec;
+  border: 1px solid #e5bd69;
+  border-radius: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+}
+
+.issue-correction strong {
+  color: #795413;
+  font-size: 11px;
+}
+
+.issue-correction code {
+  background: #fff;
+  border: 1px solid #f0dfbb;
+  border-radius: 4px;
+  color: var(--navy);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 6px;
+}
+
+.apply-fix-button {
+  background: var(--purple-dark);
+  border: 1px solid var(--purple-dark);
+  border-radius: 5px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  min-height: 32px;
+  padding: 6px 10px;
+}
+
+.apply-fix-button:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
 .issue-details {
   max-width: 280px;
   margin: 0 auto;
@@ -1285,6 +1343,11 @@
   }
 
   .result-card .issue-details {
+    margin-top: 10px;
+    max-width: none;
+  }
+
+  .result-card .issue-panel {
     margin-top: 10px;
     max-width: none;
   }

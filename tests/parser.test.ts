@@ -59,7 +59,24 @@ test("does not silently repair O in a numeric field", () => {
   const error = r.errors.find(e => e.code === "REGISTRATION_NUMBER");
   assert.ok(error);
   assert.match(error.suggestion ?? "", /019786/);
+  assert.equal(error.correctedIdentifier, "L17110MH1973PLC019786");
   assert.deepEqual(error.positions, [16]);
+});
+
+test("offers complete CIN corrections for unambiguous O and I numeric typos", () => {
+  const r = parse("U17O10MH2O15PLC01978O", opts);
+  assert.equal(
+    r.errors.find((e) => e.code === "INDUSTRY_CODE")?.correctedIdentifier,
+    "U17010MH2O15PLC01978O",
+  );
+  assert.equal(
+    r.errors.find((e) => e.code === "YEAR_FORMAT")?.correctedIdentifier,
+    "U17O10MH2015PLC01978O",
+  );
+  assert.equal(
+    r.errors.find((e) => e.code === "REGISTRATION_NUMBER")?.correctedIdentifier,
+    "U17O10MH2O15PLC019780",
+  );
 });
 
 test("reports an LLPIN space with a specific correction", () => {
@@ -68,15 +85,17 @@ test("reports an LLPIN space with a specific correction", () => {
   assert.equal(r.isValid, false);
   assert.equal(r.errors[0]?.code, "LLPIN_SEPARATOR");
   assert.equal(r.errors[0]?.suggestion, "Use: AAA-1234");
+  assert.equal(r.errors[0]?.correctedIdentifier, "AAA-1234");
 });
 
-test("pinpoints a letter O in LLPIN digits and suggests, but does not apply, a fix", () => {
+test("pinpoints a letter O in LLPIN digits and offers an explicit fix", () => {
   const r = parse("AAA-12O4", opts);
   assert.equal(r.kind, "LLPIN");
   assert.equal(r.isValid, false);
   assert.equal(r.errors[0]?.code, "LLPIN_DIGITS");
   assert.deepEqual(r.errors[0]?.positions, [7]);
   assert.equal(r.errors[0]?.suggestion, "Use: AAA-1204");
+  assert.equal(r.errors[0]?.correctedIdentifier, "AAA-1204");
   assert.equal(r.normalized, "AAA-12O4");
 });
 
@@ -85,6 +104,7 @@ test("suggests I-to-1 for an LLPIN digit without changing the normalized input",
   assert.equal(r.isValid, false);
   assert.deepEqual(r.errors[0]?.positions, [7]);
   assert.equal(r.errors[0]?.suggestion, "Use: AAA-1214");
+  assert.equal(r.errors[0]?.correctedIdentifier, "AAA-1214");
   assert.equal(r.normalized, "AAA-12I4");
 });
 
@@ -147,6 +167,7 @@ test("identifies a long dash inside a CIN as a separator, not an extra character
   assert.match(separatorError?.message ?? "", /en dash \(–\)/i);
   assert.deepEqual(separatorError?.positions, [16]);
   assert.equal(separatorError?.suggestion, "Use: L17110MH1973PLC019786");
+  assert.equal(separatorError?.correctedIdentifier, "L17110MH1973PLC019786");
 });
 
 test("classifies a CIN missing its leading listing character as a 20-character CIN", () => {

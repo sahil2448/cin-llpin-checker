@@ -33,6 +33,7 @@ type SortColumn =
   | "companyType"
   | "status";
 type SortDirection = "asc" | "desc";
+type ApplySuggestion = (row: ParseResult, correctedIdentifier: string) => void;
 
 const EXAMPLE_INPUT = [
   "U74999HR2015FTC056386",
@@ -459,9 +460,11 @@ function VerificationCell({
 function DashboardRow({
   row,
   verification,
+  onApplySuggestion,
 }: {
   row: ParseResult;
   verification: VerificationResult | undefined;
+  onApplySuggestion: ApplySuggestion;
 }) {
   const incorporationYear = yearValue(row, verification);
   return (
@@ -498,40 +501,68 @@ function DashboardRow({
       <td>{companyTypeValue(row, verification)}</td>
       <td>{verification?.record?.status ?? "—"}</td>
       <td><VerificationCell result={verification} /></td>
-      <td><IdentifierDetails row={row} /></td>
+      <td><IdentifierDetails row={row} onApplySuggestion={onApplySuggestion} /></td>
     </tr>
   );
 }
 
-function IdentifierDetails({ row }: { row: ParseResult }) {
+function IdentifierDetails({
+  row,
+  onApplySuggestion,
+}: {
+  row: ParseResult;
+  onApplySuggestion: ApplySuggestion;
+}) {
   const issues = issueList(row);
   if (!issues.length) {
     return <span className="quiet-text">No format issues.</span>;
   }
+  const corrections = row.errors.flatMap((item) =>
+    item.correctedIdentifier ? [{ code: item.code, identifier: item.correctedIdentifier }] : [],
+  );
 
   return (
-    <details className="issue-details">
-      <summary>
-        Details <span>({issues.length})</span>
-      </summary>
-      <ul>
-        {issues.map((item, index) => (
-          <li key={`${item.code}-${index}`} className={`issue-${item.severity}`}>
-            <strong>{item.severity === "error" ? "Error" : "Warning"}:</strong>{" "}
-            {item.message}
-            {item.positions?.length ? (
-              <span className="issue-position">
-                {" "}Position{item.positions.length > 1 ? "s" : ""}{" "}
-                {item.positions.join(", ")}
-              </span>
-            ) : null}
-            {item.suggestion ? (
-              <span className="issue-suggestion"> {item.suggestion}</span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="issue-panel">
+      {corrections.length ? (
+        <div className="visible-corrections" aria-label="Suggested identifier corrections">
+          {corrections.map(({ code, identifier }) => (
+            <div className="issue-correction" key={code}>
+              <strong>Suggested fix</strong>
+              <code>{identifier}</code>
+              <button
+                className="apply-fix-button"
+                type="button"
+                onClick={() => onApplySuggestion(row, identifier)}
+              >
+                Apply suggested fix
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <details className="issue-details">
+        <summary>
+          Details <span>({issues.length})</span>
+        </summary>
+        <ul>
+          {issues.map((item, index) => (
+            <li key={`${item.code}-${index}`} className={`issue-${item.severity}`}>
+              <strong>{item.severity === "error" ? "Error" : "Warning"}:</strong>{" "}
+              {item.message}
+              {item.positions?.length ? (
+                <span className="issue-position">
+                  {" "}Position{item.positions.length > 1 ? "s" : ""}{" "}
+                  {item.positions.join(", ")}
+                </span>
+              ) : null}
+              {item.suggestion ? (
+                <span className="issue-suggestion"> {item.suggestion}</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
   );
 }
 
@@ -619,10 +650,12 @@ function ResultCard({
   row,
   verification,
   showRecordCheck,
+  onApplySuggestion,
 }: {
   row: ParseResult;
   verification: VerificationResult | undefined;
   showRecordCheck: boolean;
+  onApplySuggestion: ApplySuggestion;
 }) {
   return (
     <article className="result-card">
@@ -635,7 +668,7 @@ function ResultCard({
       <strong className="mobile-company-name">{companyName(row, verification)}</strong>
       <code className="identifier-value">{row.normalized}</code>
       <RecordFacts row={row} verification={verification} />
-      <IdentifierDetails row={row} />
+      <IdentifierDetails row={row} onApplySuggestion={onApplySuggestion} />
       {showRecordCheck ? (
         <div className="record-verification">
           <span className="field-label">FileSure record check</span>
@@ -668,6 +701,7 @@ function App() {
   const [verificationBusy, setVerificationBusy] = useState(false);
   const [confirmLargeBatch, setConfirmLargeBatch] = useState(false);
   const [inputMessage, setInputMessage] = useState("");
+  const [correctionMessage, setCorrectionMessage] = useState("");
   const [importBusy, setImportBusy] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [importError, setImportError] = useState("");
@@ -830,6 +864,7 @@ function App() {
     setVerifications(new Map());
     setVerificationError("");
     setInputMessage("");
+    setCorrectionMessage("");
     setImportMessage("");
     setImportError("");
   }
@@ -884,27 +919,67 @@ function App() {
     }
   }
 
-  function validateInput() {
-    if (!input.trim()) {
+  function validateText(value: string) {
+    if (!value.trim()) {
       setRows([]);
       setChecked(true);
       setInputMessage("Paste one or more identifiers to check.");
       return;
     }
-    if (input.length > MAX_INPUT_CHARACTERS) {
+    if (value.length > MAX_INPUT_CHARACTERS) {
       setInputMessage(
         `This input is over the ${MAX_INPUT_CHARACTERS.toLocaleString()}-character limit. Split it into smaller batches.`,
       );
       return;
     }
 
-    setRows(parseLines(input, { currentYear: new Date().getFullYear() }));
+    setRows(parseLines(value, { currentYear: new Date().getFullYear() }));
     setChecked(true);
     setFilter("all");
     setPage(1);
     setInputMessage("");
     setVerifications(new Map());
     setVerificationError("");
+  }
+
+  function validateInput() {
+    validateText(input);
+  }
+
+  function applySuggestedFix(row: ParseResult, correctedIdentifier: string) {
+    const lineNumber = row.lineNumber;
+    if (lineNumber === undefined || !Number.isInteger(lineNumber) || lineNumber < 1) {
+      setCorrectionMessage("");
+      setInputMessage(
+        "This suggestion is no longer linked to an input line. Check the batch again before applying it.",
+      );
+      return;
+    }
+    const lines = input.split(/\r\n?|\n/);
+    const lineIndex = lineNumber - 1;
+    if (lineIndex >= lines.length) {
+      setCorrectionMessage("");
+      setInputMessage(
+        "This suggestion is no longer linked to an input line. Check the batch again before applying it.",
+      );
+      return;
+    }
+
+    lines[lineIndex] = correctedIdentifier;
+    const updatedInput = lines.join("\n");
+    if (updatedInput.length > MAX_INPUT_CHARACTERS) {
+      setCorrectionMessage("");
+      setInputMessage(
+        `This input is over the ${MAX_INPUT_CHARACTERS.toLocaleString()}-character limit. Split it into smaller batches.`,
+      );
+      return;
+    }
+
+    setInput(updatedInput);
+    validateText(updatedInput);
+    setCorrectionMessage(
+      `Applied the suggested fix to line ${lineNumber}; the batch has been rechecked.`,
+    );
   }
 
   function clearInput() {
@@ -1132,6 +1207,9 @@ function App() {
           </div>
           {inputMessage ? (
             <p className="inline-error" role="alert">{inputMessage}</p>
+          ) : null}
+          {correctionMessage ? (
+            <p className="document-import-success" role="status">{correctionMessage}</p>
           ) : null}
           <div className="input-submit">
             <button
@@ -1428,6 +1506,7 @@ function App() {
                               key={`${row.lineNumber}-${row.normalized}`}
                               row={row}
                               verification={verifications.get(verificationKey(row))}
+                              onApplySuggestion={applySuggestedFix}
                             />
                           ))}
                         </tbody>
@@ -1441,6 +1520,7 @@ function App() {
                           row={row}
                           verification={verifications.get(verificationKey(row))}
                           showRecordCheck={mode === "record"}
+                          onApplySuggestion={applySuggestedFix}
                         />
                       ))}
                     </div>

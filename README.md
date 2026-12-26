@@ -9,7 +9,7 @@ This is not the official FileSure website. A format-valid identifier is not proo
 - A CIN is 21 characters: listed/unlisted marker (`L`/`U`), five-digit industry code, two-character ROC code, four-digit incorporation year, three-character company type, and six-digit registration number.
 - The parser checks the year against a lower bound of 1850 and the current year. It flags unknown ROC/type codes, malformed numeric fields, and an all-zero registration number. It does not verify an identifier against MCA.
 - An LLPIN is three letters and four digits, with or without a hyphen. The parser normalizes it to `AAA-1234`. State, year and listing status are not encoded in an LLPIN.
-- Input normalization handles case, wrapping quotes, trailing commas, invisible formatting characters and common Unicode dash variants. It reports internal CIN separators as errors and never silently applies suggested character corrections.
+- Input normalization handles case, wrapping quotes, trailing commas, invisible formatting characters and common Unicode dash variants. For unambiguous corrections (such as `O`/`I` in numeric fields or removable separators), the results show the complete suggested identifier and an **Apply suggested fix** button directly in the result row/card, outside the collapsible details. Applying it updates only that input line and reruns the batch; corrections are never applied silently.
 - Blank lines are ignored while source line numbers are preserved. Repeated identifiers are marked as duplicates.
 
 ### Recognized codes

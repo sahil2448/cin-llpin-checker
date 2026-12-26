@@ -17,6 +17,8 @@ export interface ParseIssue {
   positions?: number[];
   /** A suggested correction only; the parser never applies it. */
   suggestion?: string;
+  /** A complete identifier the user can explicitly apply when the correction is unambiguous. */
+  correctedIdentifier?: string;
 }
 
 export interface DecodedFields {
@@ -174,8 +176,16 @@ function issue(
   message: string,
   positions?: number[],
   suggestion?: string,
+  correctedIdentifier?: string,
 ): ParseIssue {
-  return { code, message, severity: "error", positions, suggestion };
+  return {
+    code,
+    message,
+    severity: "error",
+    positions,
+    suggestion,
+    correctedIdentifier,
+  };
 }
 
 function looksLikeOtherIdentifier(value: string): ParseIssue | undefined {
@@ -299,7 +309,13 @@ export function parse(
       normalized,
       "LLPIN",
       fields,
-      [issue("LLPIN_SEPARATOR", "Use a hyphen between the three-letter prefix and four digits; spaces are not accepted.", [firstSpace], `Use: ${standard}`)],
+      [issue(
+        "LLPIN_SEPARATOR",
+        "Use a hyphen between the three-letter prefix and four digits; spaces are not accepted.",
+        [firstSpace],
+        `Use: ${standard}`,
+        standard,
+      )],
       [],
     );
   }
@@ -314,12 +330,21 @@ export function parse(
     const suggestion = /^\d{4}$/.test(suggestedDigits)
       ? `Use: ${malformedLlpin[1]}-${suggestedDigits}`
       : undefined;
+    const correctedIdentifier = suggestion
+      ? `${malformedLlpin[1]}-${suggestedDigits}`
+      : undefined;
     return makeResult(
       line,
       normalized,
       "LLPIN",
       fields,
-      [issue("LLPIN_DIGITS", "The last four LLPIN characters must be digits.", badPositions, suggestion)],
+      [issue(
+        "LLPIN_DIGITS",
+        "The last four LLPIN characters must be digits.",
+        badPositions,
+        suggestion,
+        correctedIdentifier,
+      )],
       [],
     );
   }
@@ -365,6 +390,7 @@ export function parse(
           `CIN contains an internal ${separatorDescription}. A CIN must be 21 characters without separators.`,
           positions,
           `Use: ${cinCandidate}`,
+          cinCandidate,
         ),
       );
     }
@@ -383,8 +409,30 @@ export function parse(
     const cin = cinCandidate;
     const addFieldError = (code: string, message: string, start: number, end: number, suggestion?: string) =>
       errors.push(issue(code, message, Array.from({ length: end - start + 1 }, (_, i) => start + i), suggestion));
-    const addNumericFieldError = (code: string, message: string, value: string, start: number, suggestion?: string) =>
-      errors.push(issue(code, message, positionsOfNonDigits(value, start), suggestion));
+    const addNumericFieldError = (
+      code: string,
+      message: string,
+      value: string,
+      start: number,
+      suggestion?: string,
+      correctedIdentifier?: string,
+    ) =>
+      errors.push(
+        issue(
+          code,
+          message,
+          positionsOfNonDigits(value, start),
+          suggestion,
+          correctedIdentifier,
+        ),
+      );
+
+    const correctedNumericField = (value: string): string | undefined => {
+      const corrected = value.replace(/O/g, "0").replace(/I/g, "1");
+      return corrected !== value && /^\d+$/.test(corrected)
+        ? corrected
+        : undefined;
+    };
 
     if (cin[0] !== "L" && cin[0] !== "U") {
       addFieldError("LISTING_STATUS", "Position 1 must be L (listed) or U (unlisted).", 1, 1);
@@ -393,13 +441,15 @@ export function parse(
     }
 
     if (!/^\d{5}$/.test(cin.slice(1, 6))) {
-      const suggestion = cin.slice(1, 6).replace(/[O]/g, "0").replace(/[I]/g, "1");
+      const industry = cin.slice(1, 6);
+      const correctedIndustry = correctedNumericField(industry);
       addNumericFieldError(
         "INDUSTRY_CODE",
         "Positions 2–6 must contain five digits.",
-        cin.slice(1, 6),
+        industry,
         2,
-        suggestion !== cin.slice(1, 6) ? `Check whether this should be ${suggestion}.` : undefined,
+        correctedIndustry ? `Check whether this should be ${correctedIndustry}.` : undefined,
+        correctedIndustry ? `${cin[0]}${correctedIndustry}${cin.slice(6)}` : undefined,
       );
     } else {
       fields.industryCode = cin.slice(1, 6);
@@ -417,13 +467,16 @@ export function parse(
 
     const yearText = cin.slice(8, 12);
     if (!/^\d{4}$/.test(yearText)) {
-      const suggestion = yearText.replace(/[O]/g, "0").replace(/[I]/g, "1");
+      const correctedYear = correctedNumericField(yearText);
       addNumericFieldError(
         "YEAR_FORMAT",
         "Positions 9–12 must contain a four-digit incorporation year.",
         yearText,
         9,
-        suggestion !== yearText ? `Check whether this should be ${suggestion}.` : undefined,
+        correctedYear ? `Check whether this should be ${correctedYear}.` : undefined,
+        correctedYear
+          ? `${cin.slice(0, 8)}${correctedYear}${cin.slice(12)}`
+          : undefined,
       );
     } else {
       const year = Number(yearText);
@@ -454,13 +507,18 @@ export function parse(
 
     const registration = cin.slice(15, 21);
     if (!/^\d{6}$/.test(registration)) {
-      const suggestion = registration.replace(/[O]/g, "0").replace(/[I]/g, "1");
+      const correctedRegistration = correctedNumericField(registration);
       addNumericFieldError(
         "REGISTRATION_NUMBER",
         "Positions 16–21 must contain six digits.",
         registration,
         16,
-        suggestion !== registration ? `Check whether this should be ${suggestion}.` : undefined,
+        correctedRegistration
+          ? `Check whether this should be ${correctedRegistration}.`
+          : undefined,
+        correctedRegistration
+          ? `${cin.slice(0, 15)}${correctedRegistration}`
+          : undefined,
       );
     } else if (registration === "000000") {
       addFieldError(
