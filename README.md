@@ -34,11 +34,19 @@ An optional lookup initiated by the user for unique, format-valid identifiers on
 
 The results dashboard associates each response to its normalized identifier, shows a batch summary, and reports a visible error instead of silently dropping unmatched responses. Column headers open an apply/cancel sort dialog; on small screens a responsive sort sheet offers the same options above the result cards.
 
+### Results dashboard and export
+
+The five summary cards (total identifiers, valid formats, invalid formats, warnings, and duplicates) filter the results when selected; the displayed counts remain totals for the complete batch. The table is paginated at 20 rows, keeps the identity column fixed while the other columns scroll, and switches to responsive result cards on small screens. **Export filtered CSV** downloads the rows currently shown by the selected filter, including parser findings and available FileSure fields.
+
 ### Import from documents and Google Drive
 
-The input panel can scan local `.xlsx`, `.xls`, `.csv`, `.tsv`, `.txt`, `.docx`, and text-based `.pdf` files for CIN/LLPIN-shaped values. Excel imports scan every worksheet; PDF import reads selectable text and does not perform OCR. Files are parsed in the browser and are not uploaded to this app. The same importer is used after selecting a file in Google Drive.
+The input panel can scan local `.xlsx`, `.xls`, `.csv`, `.tsv`, `.txt`, `.docx`, and text-based `.pdf` files for CIN/LLPIN-shaped values. Excel imports scan every worksheet; PDF import reads selectable text and does not perform OCR. Files are parsed in the browser and are not uploaded to this app. Files are limited to 20 MB, and extracted text/input is limited to 250,000 characters. The same importer is used after selecting a file in Google Drive.
 
 Google Drive is optional and requires a Google Cloud project: enable the Google Drive API and Picker API, configure the OAuth consent screen and an OAuth web client ID, and set the app's allowed JavaScript origin. Set `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_CLIENT_ID` in the local environment or deployment build environment, then restart/rebuild the app. Restrict the API key to the app's origins and relevant APIs. The picker requests the limited `drive.file` scope after the user chooses Drive import; the access token is held only in memory. Google Sheets are exported as CSV (first sheet), Google Docs as plain text, and Google Slides as PDF. Uploaded Office files and PDFs are downloaded directly by the browser from Google and parsed locally. Without these optional settings, local upload and paste still work.
+
+The Drive integration depends on valid Google Cloud configuration and account authorization; it is not required for local document import. A successful Drive import has not been confirmed end-to-end for this project. In particular, an invalid Picker developer key points to Google API key/project restrictions or API enablement, while OAuth Testing-mode access requires the account to be added as a test user.
+
+### FileSure limits and data interpretation
 
 - Live master-data reads are listed at **₹5 per successful call, excluding GST**. Failed calls are not charged. This prototype displays the sandbox cost (₹0) before lookup and asks for confirmation when more than five unique identifiers are on the page.
 - FileSure test keys are free but restricted to the sandbox allowlist. A `SANDBOX_ONLY` response means the identifier is outside that list, not that the entity does not exist.
@@ -49,7 +57,7 @@ Google Drive is optional and requires a Google Cloud project: enable the Google 
 - Free data alternative: use the official [MCA Master Data lookup](https://www.mca.gov.in/content/mca/global/en/mca/master-data/MDS.html) manually by LLPIN and check the portal's current access requirements. I did not find a verified, unrestricted free live API for arbitrary LLPINs. FileSure's free test tier returns registry-backed data only for its sandbox allowlist (the API docs show sample LLPINs); its live master-data calls are ₹5 each. For authoritative decisions, check MCA directly and note the result date.
 - A provider 404 is displayed as “No record returned by FileSure,” not as proof of legal non-existence. Authentication, balance, rate-limit, network and provider errors remain distinct from positive record results.
 - The proxy does not fetch directors, charges, financials, filings, documents or other out-of-scope information.
-- API responses are not used in automated tests. Tests supply mocked responses only.
+- Automated tests use mocked FileSure API responses; they do not make live FileSure requests or incur provider charges.
 
 Use a test key for development. Put it in `.env.local` as `FILESURE_TEST_API_KEY`; never use a `VITE_`-prefixed name. For Vercel, configure a FileSure test key as the server-side `FILESURE_TEST_API_KEY` project environment variable. Do not commit `.env` files or share keys in chat. The repository’s `.gitignore` excludes environment files and the supplied local test-key text file.
 
@@ -68,11 +76,11 @@ npm run dev
 
 ## Deploy
 
-1. Push this repository to a public GitHub repository.
-2. Import it into Vercel using the Vite preset.
-3. Keep the default build command (`npm run build`) and output directory (`dist`).
-4. Add a FileSure **test key** as `FILESURE_TEST_API_KEY` in Vercel project settings. The public proxy rejects live keys.
-5. Deploy and test Layer 1 first. Only claim live record verification after a successful, authorized test-key request.
+1. Import the GitHub repository into Vercel using the Vite preset; the repository does not need to be public.
+2. Keep the default build command (`npm run build`) and output directory (`dist`).
+3. Add a FileSure **test key** as `FILESURE_TEST_API_KEY` in Vercel project settings. The public proxy rejects live keys.
+4. If enabling Google Drive, add `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_CLIENT_ID` as build environment variables and authorize the deployed origin in Google Cloud.
+5. Deploy and smoke-test format validation, document import, and the test-key sandbox lookup. A successful test-key lookup is not a live or authoritative MCA verification.
 
 ## Tests
 
